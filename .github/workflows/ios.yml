@@ -1,0 +1,150 @@
+name: iOS CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-test:
+    name: Build & Unit Tests
+    runs-on: macos-26
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Select Xcode (26.2+)
+        run: |
+          echo "Installed Xcode bundles:"
+          ls -d /Applications/Xcode*.app || true
+          echo "Default Xcode:"
+          xcodebuild -version
+
+          # Verify default Xcode is >= 26.2 (required by firebase-ios-sdk 13.x).
+          VER=$(xcodebuild -version | head -n 1 | awk '{print $2}')
+          MAJOR=$(echo "$VER" | cut -d. -f1)
+          MINOR=$(echo "$VER" | cut -d. -f2)
+          if [ "$MAJOR" -lt 26 ] || { [ "$MAJOR" -eq 26 ] && [ "${MINOR:-0}" -lt 2 ]; }; then
+            CANDIDATE=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | grep -vi beta | sort -V | tail -n 1 || true)
+            if [ -n "$CANDIDATE" ]; then
+              echo "Switching to $CANDIDATE"
+              sudo xcode-select -s "$CANDIDATE/Contents/Developer"
+              xcodebuild -version
+            else
+              echo "::warning::No Xcode 26.2+ bundle found; continuing with $VER"
+            fi
+          fi
+          echo "Available simulator runtimes:"
+          xcrun simctl list runtimes available
+
+      - name: Install XcodeGen
+        run: |
+          if ! command -v xcodegen >/dev/null 2>&1; then
+            brew install xcodegen
+          fi
+          xcodegen --version
+
+      - name: Generate Xcode project
+        run: xcodegen generate
+
+      - name: Cache Swift Package Manager dependencies
+        uses: actions/cache@v4
+        with:
+          path: .build/SourcePackages
+          key: spm-${{ runner.os }}-${{ hashFiles('project.yml') }}
+          restore-keys: |
+            spm-${{ runner.os }}-
+
+      - name: Resolve Swift Package dependencies
+        run: |
+          set -o pipefail
+          xcodebuild -resolvePackageDependencies \
+            -project PawPulse.xcodeproj \
+            -scheme PawPulse \
+            -clonedSourcePackagesDirPath .build/SourcePackages \
+            2>&1 | tee resolve.log
+
+      - name: Select available iPhone simulator
+        id: sim
+        run: |
+          python3 - <<'PY' >> "$GITHUB_OUTPUT"
+          import json, re, subprocess, sys
+
+          raw = subprocess.check_output(["xcrun", "simctl", "list", "devices", "available", "-j"], text=True)
+          data = json.loads(raw)
+
+          def runtime_key(rt):
+              m = re.search(r"iOS-(\d+)-(\d+)(?:-(\d+))?", rt)
+              if not m:
+                  return (0, 0, 0)
+              return tuple(int(g or 0) for g in m.groups())
+
+          candidates = []
+          for rt, devs in data.get("devices", {}).items():
+              if "iOS" not in rt:
+                  continue
+              rk = runtime_key(rt)
+              for d in devs:
+                  if d.get("isAvailable") and "iPhone" in d.get("name", ""):
+                      # Prefer standard modern iPhone models over SE/mini/Plus/Max only slightly
+                      name = d["name"]
+                      pref = 0 if name in ("iPhone 17", "iPhone 16", "iPhone 15") else (1 if "Pro" in name and "Max" not in name else 2)
+                      candidates.append((rk, -pref, name, d["udid"], rt))
+
+          if not candidates:
+              print("No available iPhone simulators found!", file=sys.stderr)
+              sys.exit(1)
+
+          candidates.sort(reverse=True)
+          rk, _, name, udid, rt = candidates[0]
+          print(f"Selected simulator: {name} ({udid}) on {rt}", file=sys.stderr)
+          print(f"udid={udid}")
+          print(f"name={name}")
+          print(f"runtime={rt}")
+          PY
+
+      - name: Build for testing
+        run: |
+          set -o pipefail
+          xcodebuild build-for-testing \
+            -project PawPulse.xcodeproj \
+            -scheme PawPulse \
+            -destination "platform=iOS Simulator,id=${{ steps.sim.outputs.udid }}" \
+            -clonedSourcePackagesDirPath .build/SourcePackages \
+            -derivedDataPath DerivedData \
+            CODE_SIGNING_ALLOWED=NO \
+            2>&1 | tee build.log
+
+      - name: Run unit tests
+        run: |
+          set -o pipefail
+          xcodebuild test-without-building \
+            -project PawPulse.xcodeproj \
+            -scheme PawPulse \
+            -destination "platform=iOS Simulator,id=${{ steps.sim.outputs.udid }}" \
+            -clonedSourcePackagesDirPath .build/SourcePackages \
+            -derivedDataPath DerivedData \
+            -resultBundlePath TestResults.xcresult \
+            CODE_SIGNING_ALLOWED=NO \
+            2>&1 | tee test.log
+
+      - name: Upload logs and test results on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-ci-failure-artifacts
+          if-no-files-found: ignore
+          retention-days: 7
+          path: |
+            resolve.log
+            build.log
+            test.log
+            TestResults.xcresult

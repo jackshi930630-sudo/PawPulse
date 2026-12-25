@@ -1,0 +1,65 @@
+name: PawPulse
+options:
+  bundleIdPrefix: com.pawpulse
+  deploymentTarget:
+    iOS: "17.0"
+  createIntermediateGroups: true
+  developmentLanguage: en
+settings:
+  base:
+    SWIFT_VERSION: "5.9"
+    MARKETING_VERSION: "1.0.0"
+    CURRENT_PROJECT_VERSION: "1"
+    # Set your Apple Developer Team ID here (or pick it in Xcode > Signing & Capabilities).
+    DEVELOPMENT_TEAM: ""
+packages:
+  Firebase:
+    url: https://github.com/firebase/firebase-ios-sdk
+    from: "13.0.0"
+targets:
+  PawPulse:
+    type: application
+    platform: iOS
+    sources:
+      - path: PawPulse
+        excludes:
+          - "**/*.md"
+    dependencies:
+      - package: Firebase
+        product: FirebaseAILogic
+      - package: Firebase
+        product: FirebaseAppCheck
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.pawpulse.doghealth
+        INFOPLIST_FILE: PawPulse/Info.plist
+        CODE_SIGN_ENTITLEMENTS: PawPulse/PawPulse.entitlements
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        DEVELOPMENT_ASSET_PATHS: "\"PawPulse/Resources/Preview Content\""
+        ENABLE_PREVIEWS: YES
+        TARGETED_DEVICE_FAMILY: "1"
+        SUPPORTS_MACCATALYST: NO
+  PawPulseTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: PawPulseTests
+    dependencies:
+      - target: PawPulse
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.pawpulse.doghealth.tests
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_HOST: "$(BUILT_PRODUCTS_DIR)/PawPulse.app/PawPulse"
+        BUNDLE_LOADER: "$(TEST_HOST)"
+schemes:
+  PawPulse:
+    build:
+      targets:
+        PawPulse: all
+        PawPulseTests: [test]
+    test:
+      targets:
+        - PawPulseTests
+      gatherCoverageData: true

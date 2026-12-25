@@ -1,0 +1,30 @@
+# Firebase / Google Cloud config (kept local, never committed)
+GoogleService-Info.plist
+PawPulse/GoogleService-Info.plist
+.firebaserc
+docs/ASK_PAWPULSE_SETUP.md
+
+# Xcode / XcodeGen generated artifacts
+*.xcodeproj
+*.xcworkspace
+DerivedData/
+build/
+.build/
+*.xcresult
+xcuserdata/
+*.xcuserdatad
+*.xcuserstate
+*.moved-aside
+*.hmap
+*.ipa
+*.dSYM.zip
+*.dSYM
+
+# Swift Package Manager
+.swiftpm/
+Packages/
+
+# macOS / editor files
+.DS_Store
+*.swp
+*~

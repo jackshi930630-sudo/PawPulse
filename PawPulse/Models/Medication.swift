@@ -97,7 +97,7 @@ final class Medication {
             if dosesGivenToday >= 2 {
                 return calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: Date()))
             }
-            return Date()
+            return calendar.startOfDay(for: Date())
         }
 
         if let last = lastDoseDate {

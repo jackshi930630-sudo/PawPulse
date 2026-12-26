@@ -60,6 +60,9 @@ jobs:
           xcrun simctl list runtimes available
 
       - name: Install XcodeGen
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: "1"
+          HOMEBREW_NO_INSTALL_CLEANUP: "1"
         run: |
           if ! command -v xcodegen >/dev/null 2>&1; then
             brew install xcodegen
@@ -147,6 +150,8 @@ jobs:
             -clonedSourcePackagesDirPath .build/SourcePackages \
             -derivedDataPath DerivedData \
             -resultBundlePath TestResults.xcresult \
+            -test-timeouts-enabled YES \
+            -default-test-execution-time-allowance 120 \
             CODE_SIGNING_ALLOWED=NO \
             2>&1 | tee test.log
 
